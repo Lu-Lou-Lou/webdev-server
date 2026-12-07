@@ -1,30 +1,46 @@
 import { v4 as uuid } from "uuid";
-import type { Database } from "../http";
+import type db from "../Database";
 import EnrollmentsDao from "../Enrollments/dao";
+import enrollmentModel from "../Enrollments/model";
+import moduleModel from "../Modules/model";
+import assignmentModel from "../Assignments/model";
+import model from "./model";
 
-export type Course = Database["courses"][number];
+export type Course = (typeof db.courses)[number];
+type Fields = Omit<Course, "_id">;
 
-export default function CoursesDao(db: Database) {
-  const enrollments = EnrollmentsDao(db);
-  const findAllCourses = () => db.courses;
-  const findCourseById = (id: string) => db.courses.find((course) => course._id === id);
-  const findCoursesForEnrolledUser = (id: string) => {
-    const ids = new Set(enrollments.findEnrollmentsForUser(id).map((entry) => entry.course));
-    return db.courses.filter((course) => ids.has(course._id));
+export default function CoursesDao() {
+  const enrollments = EnrollmentsDao();
+  const findAllCourses = () => model.find().lean();
+  const findCourseById = (id: string) => model.findById(id).lean();
+  const findCoursesForEnrolledUser = async (id: string) => {
+    const entries = await enrollments.findEnrollmentsForUser(id);
+    return model.find({ _id: { $in: entries.map(({ course }) => course) } }).lean();
   };
-  const createCourse = (course: Omit<Course, "_id">, creator: string) => {
-    const created = { ...course, _id: uuid() };
-    db.courses.push(created);
-    enrollments.enrollUserInCourse(creator, created._id);
+  const createCourse = async (course: Fields, creator?: string) => {
+    const created = await model.create({ ...course, _id: uuid() });
+    if (creator) {
+      try {
+        await enrollments.enrollUserInCourse(creator, created._id);
+      } catch (error) {
+        await deleteCourse(created._id);
+        throw error;
+      }
+    }
     return created;
   };
-  const updateCourse = (course: Course, updates: Partial<Omit<Course, "_id">>) =>
-    Object.assign(course, updates);
-  const deleteCourse = (id: string) => {
-    db.courses = db.courses.filter((course) => course._id !== id);
-    db.enrollments = db.enrollments.filter((entry) => entry.course !== id);
-    db.modules = db.modules.filter((item) => item.course !== id);
-    db.assignments = db.assignments.filter((item) => item.course !== id);
-  };
+  const updateCourse = (id: string, changes: Partial<Fields>) =>
+    model.findByIdAndUpdate(id, { $set: changes }, { returnDocument: "after" }).lean();
+
+  async function deleteCourse(id: string) {
+    const result = await model.deleteOne({ _id: id });
+    await Promise.all([
+      enrollmentModel.deleteMany({ course: id }),
+      moduleModel.deleteMany({ course: id }),
+      assignmentModel.deleteMany({ course: id }),
+    ]);
+    return result;
+  }
+
   return { findAllCourses, findCourseById, findCoursesForEnrolledUser, createCourse, updateCourse, deleteCourse };
 }

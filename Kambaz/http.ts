@@ -1,7 +1,5 @@
 import type { Request, Response } from "express";
-import type db from "./Database";
 
-export type Database = typeof db;
 
 export function requireUser(req: Request, res: Response) {
   const user = req.session.currentUser;

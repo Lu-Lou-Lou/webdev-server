@@ -1,10 +1,11 @@
+import mongoose from "mongoose";
 import express from "express";
 import cors from "cors";
 import session from "express-session";
 import "dotenv/config";
 import { randomBytes } from "node:crypto";
 import Lab5 from "./Lab5";
-import db from "./Kambaz/Database";
+import Lab6 from "./Lab6";
 import UserRoutes from "./Kambaz/Users/routes";
 import CourseRoutes from "./Kambaz/Courses/routes";
 import ModuleRoutes from "./Kambaz/Modules/routes";
@@ -44,11 +45,31 @@ app.get("/", (_req, res) => {
 });
 
 Lab5(app);
-UserRoutes(app, db);
-CourseRoutes(app, db);
-ModuleRoutes(app, db);
-AssignmentRoutes(app, db);
-EnrollmentRoutes(app, db);
+Lab6(app);
+UserRoutes(app);
+CourseRoutes(app);
+ModuleRoutes(app);
+AssignmentRoutes(app);
+EnrollmentRoutes(app);
 
 const port = process.env.PORT || 4000;
-app.listen(port, () => console.log(`Server listening on port ${port}`));
+
+const CONNECTION_STRING =
+  process.env.DATABASE_CONNECTION_STRING ||
+  "mongodb://127.0.0.1:27017/kambaz";
+
+async function startServer() {
+  try {
+    await mongoose.connect(CONNECTION_STRING, { dbName: "kambaz" });
+    console.log("Connected to MongoDB");
+
+    app.listen(port, () => {
+      console.log(`Server listening on port ${port}`);
+    });
+  } catch (error) {
+    console.error("MongoDB connection failed.", error instanceof Error ? error.name : "Unknown error");
+    process.exit(1);
+  }
+}
+
+startServer();

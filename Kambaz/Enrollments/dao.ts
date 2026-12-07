@@ -1,17 +1,28 @@
 import { v4 as uuid } from "uuid";
-import type { Database } from "../http";
+import model from "./model";
+import userModel from "../Users/model";
 
-export default function EnrollmentsDao(db: Database) {
-  const findEnrollmentsForUser = (user: string) => db.enrollments.filter((entry) => entry.user === user);
-  const enrollUserInCourse = (user: string, course: string) => {
-    const existing = db.enrollments.find((entry) => entry.user === user && entry.course === course);
-    if (existing) return existing;
-    const entry = { _id: uuid(), user, course };
-    db.enrollments.push(entry);
-    return entry;
+export default function EnrollmentsDao() {
+  const findEnrollmentsForUser = (user: string) => model.find({ user }).lean();
+
+  const findUsersForCourse = async (course: string) => {
+    const users = await model.distinct("user", { course });
+    return userModel.find({ _id: { $in: users } }).select("-password").lean();
   };
-  const unenrollUserFromCourse = (user: string, course: string) => {
-    db.enrollments = db.enrollments.filter((entry) => entry.user !== user || entry.course !== course);
+
+  const enrollUserInCourse = async (user: string, course: string) => {
+    try {
+      return await model.findOneAndUpdate(
+        { user, course }, { $setOnInsert: { _id: uuid() } }, { upsert: true, returnDocument: "after" },
+      ).lean();
+    } catch (error) {
+      if ((error as { code?: number }).code !== 11000) throw error;
+      const existing = await model.findOne({ user, course }).lean();
+      if (!existing) throw error;
+      return existing;
+    }
   };
-  return { findEnrollmentsForUser, enrollUserInCourse, unenrollUserFromCourse };
+
+  const unenrollUserFromCourse = (user: string, course: string) => model.deleteMany({ user, course });
+  return { findEnrollmentsForUser, findUsersForCourse, enrollUserInCourse, unenrollUserFromCourse };
 }

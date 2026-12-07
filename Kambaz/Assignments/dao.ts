@@ -1,21 +1,16 @@
 import { v4 as uuid } from "uuid";
-import type { Database } from "../http";
+import type db from "../Database";
+import model from "./model";
 
-type Assignment = Database["assignments"][number];
-type Fields = Omit<Assignment, "_id" | "course">;
+type Fields = Omit<(typeof db.assignments)[number], "_id" | "course">;
 
-export default function AssignmentsDao(db: Database) {
-  const findAssignmentsForCourse = (id: string) => db.assignments.filter((item) => item.course === id);
-  const findMatches = (id: string, course?: string) =>
-    db.assignments.filter((item) => item._id === id && (!course || item.course === course));
-  const createAssignment = (course: string, fields: Fields) => {
-    const created = { ...fields, course, _id: uuid() };
-    db.assignments.push(created);
-    return created;
-  };
-  const updateAssignment = (item: Assignment, changes: Partial<Fields>) => Object.assign(item, changes);
-  const deleteAssignment = (assignment: Assignment) => {
-    db.assignments = db.assignments.filter((item) => item !== assignment);
-  };
+export default function AssignmentsDao() {
+  const findAssignmentsForCourse = (course: string) => model.find({ course }).lean();
+  const findMatches = (id: string, course?: string) => model.find({ _id: id, ...(course ? { course } : {}) }).lean();
+  const createAssignment = (course: string, fields: Fields) =>
+    model.create({ ...fields, course, _id: uuid() });
+  const updateAssignment = (id: string, changes: Partial<Fields>) =>
+    model.findByIdAndUpdate(id, { $set: changes }, { returnDocument: "after" }).lean();
+  const deleteAssignment = (id: string) => model.deleteOne({ _id: id });
   return { findAssignmentsForCourse, findMatches, createAssignment, updateAssignment, deleteAssignment };
 }

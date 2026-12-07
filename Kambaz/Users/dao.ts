@@ -1,32 +1,43 @@
-import { v4 as uuidv4 } from "uuid";
+import { v4 as uuid } from "uuid";
 import type db from "../Database";
+import enrollmentModel from "../Enrollments/model";
+import model from "./model";
 
 export type User = (typeof db.users)[number] & { dob?: string };
 export type Credentials = Pick<User, "username" | "password">;
-export type UserUpdates = Partial<Pick<User, "username" | "password" | "firstName" | "lastName" | "email" | "role" | "dob">>;
+export type UserUpdates = Partial<Omit<User, "_id">>;
 
-export default function UsersDao({ users }: { users: User[] }) {
-  const findUserById = (id: string) => users.find((user) => user._id === id);
-  const findUserByUsername = (username: string) => users.find((user) => user.username === username);
+export default function UsersDao() {
+  const findAllUsers = (role?: string, name?: string) => {
+    const pattern = name ? new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : undefined;
+    return model.find({
+      ...(role ? { role } : {}),
+      ...(pattern ? { $or: [{ firstName: pattern }, { lastName: pattern }] } : {}),
+    }).select("-password").lean();
+  };
+  const findUserById = (id: string) => model.findById(id).select("-password").lean();
+  const findUserByUsername = (username: string) => model.findOne({ username }).select("-password").lean();
   const findUserByCredentials = (username: string, password: string) =>
-    users.find((user) => user.username === username && user.password === password);
+    model.findOne({ username, password }).select("-password").lean();
 
-  const createUser = (credentials: Credentials): User => {
-    const user = {
-      ...credentials,
-      _id: uuidv4(),
+  const createUser = async (fields: Credentials & UserUpdates) => {
+    const user = await model.create({
       firstName: "", lastName: "", email: "", role: "STUDENT", loginId: "",
       section: "", lastActivity: "", totalActivity: "",
-    };
-    users.push(user);
-    return user;
+      ...fields, _id: uuid(),
+    });
+    const { password: _password, ...profile } = user.toObject();
+    return profile;
   };
 
-  const updateUser = (id: string, updates: UserUpdates) => {
-    const user = findUserById(id);
-    if (user) Object.assign(user, updates);
-    return user;
+  const updateUser = (id: string, updates: UserUpdates) =>
+    model.findByIdAndUpdate(id, { $set: updates }, { returnDocument: "after", runValidators: true })
+      .select("-password").lean();
+  const deleteUser = async (id: string) => {
+    const result = await model.deleteOne({ _id: id });
+    await enrollmentModel.deleteMany({ user: id });
+    return result;
   };
 
-  return { findUserById, findUserByUsername, findUserByCredentials, createUser, updateUser };
+  return { findAllUsers, findUserById, findUserByUsername, findUserByCredentials, createUser, updateUser, deleteUser };
 }
