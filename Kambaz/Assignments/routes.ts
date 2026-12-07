@@ -15,6 +15,10 @@ function assignmentFields(body: unknown) {
   return title === undefined ? fields : { ...fields, name: fields.name ?? title };
 }
 
+function withTitle<T extends { name?: string | null }>(assignment: T) {
+  return { ...assignment, title: assignment.name };
+}
+
 export default function AssignmentRoutes(app: Express) {
   const dao = AssignmentsDao();
   async function findTarget(req: Request<{ assignmentId: string }>, res: Response) {
@@ -33,7 +37,8 @@ export default function AssignmentRoutes(app: Express) {
     }
   }
   app.get("/api/courses/:courseId/assignments", async (req, res) => {
-    res.json(await dao.findAssignmentsForCourse(req.params.courseId));
+    const assignments = await dao.findAssignmentsForCourse(req.params.courseId);
+    res.json(assignments.map(withTitle));
   });
   app.post("/api/courses/:courseId/assignments", async (req, res) => {
     const { courseId } = req.params;
@@ -46,7 +51,8 @@ export default function AssignmentRoutes(app: Express) {
       res.status(400).json({ message: "Provide a valid assignment name and fields." });
       return;
     }
-    res.json(await dao.createAssignment(courseId, { ...defaults, ...changes }));
+    const assignment = await dao.createAssignment(courseId, { ...defaults, ...changes });
+    res.json(withTitle(assignment.toObject()));
   });
   app.put("/api/assignments/:assignmentId", async (req, res) => {
     const item = await findTarget(req, res);
@@ -57,7 +63,7 @@ export default function AssignmentRoutes(app: Express) {
       return;
     }
     const assignment = await dao.updateAssignment(item._id, changes);
-    if (assignment) res.json(assignment);
+    if (assignment) res.json(withTitle(assignment));
     else res.status(404).json({ message: "Assignment not found." });
   });
   app.delete("/api/assignments/:assignmentId", async (req, res) => {
