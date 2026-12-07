@@ -7,18 +7,13 @@ import { requireUser } from "../http";
 export default function EnrollmentRoutes(app: Express) {
   const dao = EnrollmentsDao();
   async function target(req: Request<{ uid: string; cid: string }>, res: Response) {
-    const user = requireUser(req, res);
-    if (!user) return;
     const { uid, cid } = req.params;
-    if (uid !== "current" && uid !== user._id && !["ADMIN", "FACULTY"].includes(user.role)) {
-      res.status(403).json({ message: "You can only change your own enrollments." });
-      return;
-    }
+    const userId = uid === "current" ? requireUser(req, res)?._id : uid;
+    if (!userId) return;
     if (!(await courseModel.exists({ _id: cid }))) {
       res.status(404).json({ message: "Course not found." });
       return;
     }
-    const userId = uid === "current" ? user._id : uid;
     if (!(await userModel.exists({ _id: userId }))) {
       res.status(404).json({ message: "User not found." });
       return;
@@ -32,9 +27,6 @@ export default function EnrollmentRoutes(app: Express) {
   });
   app.delete("/api/users/:uid/courses/:cid", async (req, res) => {
     const entry = await target(req, res);
-    if (entry) {
-      await dao.unenrollUserFromCourse(entry.user, entry.course);
-      res.sendStatus(200);
-    }
+    if (entry) res.json(await dao.unenrollUserFromCourse(entry.user, entry.course));
   });
 }

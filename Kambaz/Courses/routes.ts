@@ -23,21 +23,21 @@ export default function CourseRoutes(app: Express) {
     if (id) res.json(await dao.findCoursesForEnrolledUser(id));
   });
   const createCourse = async (req: Request, res: Response) => {
-    if (!requireFaculty(req, res)) return;
     const changes = readChanges(req.body, defaults);
     if (!changes?.name) {
       res.status(400).json({ message: "Provide a valid course name and course fields." });
       return;
     }
-    res.json(await dao.createCourse({ ...defaults, ...changes }, req.session.currentUser!._id));
+    res.json(await dao.createCourse({ ...defaults, ...changes }, req.session.currentUser?._id));
   };
   app.post("/api/courses", createCourse);
-  app.post("/api/users/current/courses", createCourse);
+  app.post("/api/users/current/courses", async (req, res) => {
+    if (requireFaculty(req, res)) await createCourse(req, res);
+  });
   app.get("/api/courses/:cid/users", async (req, res) => {
     res.json(await EnrollmentsDao().findUsersForCourse(req.params.cid));
   });
   app.put("/api/courses/:courseId", async (req, res) => {
-    if (!requireFaculty(req, res)) return;
     const changes = readChanges(req.body, defaults);
     if (!changes) {
       res.status(400).json({ message: "Provide valid course fields." });
@@ -48,11 +48,11 @@ export default function CourseRoutes(app: Express) {
     else res.status(404).json({ message: "Course not found." });
   });
   app.delete("/api/courses/:courseId", async (req, res) => {
-    if (!requireFaculty(req, res)) return;
-    if (!(await dao.deleteCourse(req.params.courseId)).deletedCount) {
+    const result = await dao.deleteCourse(req.params.courseId);
+    if (!result.deletedCount) {
       res.status(404).json({ message: "Course not found." });
       return;
     }
-    res.sendStatus(200);
+    res.json(result);
   });
 }

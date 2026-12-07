@@ -1,7 +1,7 @@
 import courseModel from "../Courses/model";
 import type { Express, Request, Response } from "express";
 import AssignmentsDao from "./dao";
-import { readChanges, requireFaculty } from "../http";
+import { readChanges } from "../http";
 
 const defaults = {
   name: "", description: "", points: 100, dueDate: "", availableFrom: "", availableUntil: "",
@@ -36,7 +36,6 @@ export default function AssignmentRoutes(app: Express) {
     res.json(await dao.findAssignmentsForCourse(req.params.courseId));
   });
   app.post("/api/courses/:courseId/assignments", async (req, res) => {
-    if (!requireFaculty(req, res)) return;
     const { courseId } = req.params;
     if (!(await courseModel.exists({ _id: courseId }))) {
       res.status(404).json({ message: "Course not found." });
@@ -50,7 +49,6 @@ export default function AssignmentRoutes(app: Express) {
     res.json(await dao.createAssignment(courseId, { ...defaults, ...changes }));
   });
   app.put("/api/assignments/:assignmentId", async (req, res) => {
-    if (!requireFaculty(req, res)) return;
     const item = await findTarget(req, res);
     if (!item) return;
     const changes = readChanges(assignmentFields(req.body), defaults);
@@ -63,11 +61,9 @@ export default function AssignmentRoutes(app: Express) {
     else res.status(404).json({ message: "Assignment not found." });
   });
   app.delete("/api/assignments/:assignmentId", async (req, res) => {
-    if (!requireFaculty(req, res)) return;
     const item = await findTarget(req, res);
     if (item) {
-      await dao.deleteAssignment(item._id);
-      res.sendStatus(200);
+      res.json(await dao.deleteAssignment(item._id));
     }
   });
 }

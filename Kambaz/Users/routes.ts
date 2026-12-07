@@ -150,13 +150,9 @@ export default function UserRoutes(app: Express) {
   });
   app.post("/api/users", async (req, res) => {
     const manager = req.session.currentUser;
-    if (!manager || !["ADMIN", "FACULTY"].includes(manager.role)) {
-      res.status(manager ? 403 : 401).json({ message: "Faculty access is required." });
-      return;
-    }
     const credentials = readCredentials(req.body);
     const role = req.body?.role ?? "STUDENT";
-    if (!credentials || !roles.includes(role) || (manager.role !== "ADMIN" && role !== "STUDENT")) {
+    if (!credentials || !roles.includes(role) || (manager?.role !== "ADMIN" && role !== "STUDENT")) {
       res.status(400).json({ message: "Provide valid credentials and role." });
       return;
     }
